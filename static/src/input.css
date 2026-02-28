@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-research-dark text-slate-200 font-mono;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-panel rounded-xl border border-slate-700/50 p-5 shadow-lg;
+  }
+  .btn-primary {
+    @apply px-4 py-2 bg-quantum-blue hover:bg-blue-600 text-white rounded-lg
+           font-semibold text-sm transition-all duration-200 disabled:opacity-40
+           disabled:cursor-not-allowed shadow-md hover:shadow-quantum-blue/30;
+  }
+  .btn-secondary {
+    @apply px-4 py-2 bg-panel-light hover:bg-slate-500 text-slate-200 rounded-lg
+           font-semibold text-sm transition-all duration-200 border border-slate-600;
+  }
+  .input-field {
+    @apply bg-research-darker border border-slate-600 rounded-lg px-3 py-2 text-sm
+           text-slate-200 focus:border-quantum-blue focus:outline-none focus:ring-1
+           focus:ring-quantum-blue/50 w-full;
+  }
+  .label {
+    @apply text-xs text-slate-400 uppercase tracking-wider mb-1 block;
+  }
+  .progress-bar {
+    @apply h-2 bg-slate-700 rounded-full overflow-hidden;
+  }
+  .progress-fill {
+    @apply h-full bg-gradient-to-r from-quantum-blue to-quantum-cyan rounded-full
+           transition-all duration-300;
+  }
+}

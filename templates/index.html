@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VQE ML-Optimizer Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'quantum-blue': '#0070f3',
+            'quantum-cyan': '#00d4ff',
+            'research-dark': '#0f172a',
+            'research-darker': '#020617',
+            'panel': '#1e293b',
+            'panel-light': '#334155',
+          },
+          fontFamily: { mono: ['"JetBrains Mono"', 'monospace'] },
+        },
+      },
+    }
+  </script>
+  <style>
+    body { font-family: 'JetBrains Mono', monospace; }
+    .glow { box-shadow: 0 0 20px rgba(0,112,243,0.15); }
+    .fade-in { animation: fadeIn .4s ease-out; }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:.4} }
+    .pulse-dot { animation: pulse-dot 1.5s infinite; }
+    pre.circuit { font-size: 11px; line-height: 1.4; overflow-x: auto; }
+  </style>
+</head>
+<body class="bg-research-dark text-slate-200 min-h-screen">
+
+  <!-- Header -->
+  <header class="border-b border-slate-700/50 bg-research-darker/80 backdrop-blur sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-quantum-blue to-quantum-cyan flex items-center justify-center text-sm font-bold text-white">Q</div>
+        <div>
+          <h1 class="text-lg font-bold text-white">VQE ML-Optimizer</h1>
+          <p class="text-xs text-slate-500">ML-Assisted Variational Quantum Eigensolver</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-4">
+        <span id="statusBadge" class="text-xs px-3 py-1 rounded-full bg-panel border border-slate-600 text-slate-400">Idle</span>
+        <span id="deviceBadge" class="text-xs text-slate-500"></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-6 space-y-6">
+
+    <!-- Config Row -->
+    <section class="grid grid-cols-1 md:grid-cols-4 gap-4 fade-in">
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-4">
+        <label class="text-xs text-slate-400 uppercase tracking-wider mb-1 block">Qubits</label>
+        <input id="cfgQubits" type="number" value="4" min="2" max="10" class="bg-research-darker border border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-200 focus:border-quantum-blue focus:outline-none w-full" />
+      </div>
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-4">
+        <label class="text-xs text-slate-400 uppercase tracking-wider mb-1 block">Magnetic Field h</label>
+        <input id="cfgH" type="number" value="1.0" step="0.1" min="0" class="bg-research-darker border border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-200 focus:border-quantum-blue focus:outline-none w-full" />
+      </div>
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-4">
+        <label class="text-xs text-slate-400 uppercase tracking-wider mb-1 block">Steps</label>
+        <input id="cfgSteps" type="number" value="60" min="10" max="500" class="bg-research-darker border border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-200 focus:border-quantum-blue focus:outline-none w-full" />
+      </div>
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-4">
+        <label class="text-xs text-slate-400 uppercase tracking-wider mb-1 block">Noise Model</label>
+        <select id="cfgNoise" class="bg-research-darker border border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-200 focus:border-quantum-blue focus:outline-none w-full">
+          <option value="ideal">Ideal Simulation</option>
+          <option value="noisy">Noisy (Brisbane)</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Pipeline Controls -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4 fade-in">
+      <!-- Phase A -->
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-5 glow">
+        <h2 class="text-sm font-bold text-quantum-blue mb-1">Phase A</h2>
+        <p class="text-xs text-slate-400 mb-3">Generate Training Data (Classical Optimizers)</p>
+        <div class="flex items-center gap-2 mb-3">
+          <label class="text-xs text-slate-500">Trajectories</label>
+          <input id="cfgTraj" type="number" value="50" min="5" max="500" class="bg-research-darker border border-slate-600 rounded px-2 py-1 text-xs w-20 text-slate-200" />
+        </div>
+        <button onclick="startPhaseA()" id="btnA" class="px-4 py-2 bg-quantum-blue hover:bg-blue-600 text-white rounded-lg font-semibold text-sm transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed w-full">Generate Data</button>
+        <div class="mt-3 h-2 bg-slate-700 rounded-full overflow-hidden"><div id="barA" class="h-full bg-gradient-to-r from-quantum-blue to-quantum-cyan rounded-full transition-all duration-300" style="width:0%"></div></div>
+        <p id="txtA" class="text-xs text-slate-500 mt-1"></p>
+      </div>
+      <!-- Phase B -->
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-5 glow">
+        <h2 class="text-sm font-bold text-quantum-cyan mb-1">Phase B</h2>
+        <p class="text-xs text-slate-400 mb-3">Train LSTM Meta-Optimizer</p>
+        <div class="flex items-center gap-2 mb-3">
+          <label class="text-xs text-slate-500">Epochs</label>
+          <input id="cfgEpochs" type="number" value="50" min="5" max="500" class="bg-research-darker border border-slate-600 rounded px-2 py-1 text-xs w-20 text-slate-200" />
+        </div>
+        <button onclick="startPhaseB()" id="btnB" class="px-4 py-2 bg-quantum-blue hover:bg-blue-600 text-white rounded-lg font-semibold text-sm transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed w-full">Train Model</button>
+        <div class="mt-3 h-2 bg-slate-700 rounded-full overflow-hidden"><div id="barB" class="h-full bg-gradient-to-r from-quantum-blue to-quantum-cyan rounded-full transition-all duration-300" style="width:0%"></div></div>
+        <p id="txtB" class="text-xs text-slate-500 mt-1"></p>
+      </div>
+      <!-- Phase C -->
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-5 glow">
+        <h2 class="text-sm font-bold text-emerald-400 mb-1">Phase C</h2>
+        <p class="text-xs text-slate-400 mb-3">Benchmark ML vs Classical</p>
+        <div class="flex items-center gap-2 mb-3">
+          <label class="text-xs text-slate-500">Test h</label>
+          <input id="cfgTestH" type="number" value="1.5" step="0.1" class="bg-research-darker border border-slate-600 rounded px-2 py-1 text-xs w-20 text-slate-200" />
+          <label class="text-xs text-slate-500 ml-2">Trials</label>
+          <input id="cfgTrials" type="number" value="10" min="1" class="bg-research-darker border border-slate-600 rounded px-2 py-1 text-xs w-16 text-slate-200" />
+        </div>
+        <button onclick="startPhaseC()" id="btnC" class="px-4 py-2 bg-quantum-blue hover:bg-blue-600 text-white rounded-lg font-semibold text-sm transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed w-full">Run Benchmark</button>
+        <p id="txtC" class="text-xs text-slate-500 mt-2"></p>
+      </div>
+    </section>
+
+    <!-- Charts Row -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4 fade-in">
+      <!-- Convergence Chart -->
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-white">Convergence Curve</h3>
+          <div class="flex gap-2">
+            <button onclick="startLiveRun('SPSA')" class="px-3 py-1 text-xs bg-panel-light hover:bg-slate-500 text-slate-200 rounded border border-slate-600">SPSA</button>
+            <button onclick="startLiveRun('ADAM')" class="px-3 py-1 text-xs bg-panel-light hover:bg-slate-500 text-slate-200 rounded border border-slate-600">Adam</button>
+            <button onclick="startLiveRun('ML')" class="px-3 py-1 text-xs bg-quantum-blue hover:bg-blue-600 text-white rounded font-semibold">ML-LSTM</button>
+          </div>
+        </div>
+        <canvas id="chartConvergence" height="220"></canvas>
+      </div>
+
+      <!-- Training Loss Chart -->
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-5">
+        <h3 class="text-sm font-bold text-white mb-3">Training Loss (Phase B)</h3>
+        <canvas id="chartLoss" height="220"></canvas>
+      </div>
+    </section>
+
+    <!-- Benchmark + Circuit Row -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4 fade-in">
+      <!-- Benchmark Results -->
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-white">Benchmark Results</h3>
+          <button onclick="exportBenchmarkCSV()" class="px-3 py-1 text-xs bg-panel-light hover:bg-slate-500 text-slate-200 rounded border border-slate-600">Export CSV</button>
+        </div>
+        <canvas id="chartBenchmark" height="220"></canvas>
+        <div id="benchmarkTable" class="mt-3"></div>
+      </div>
+
+      <!-- Circuit Visualizer -->
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-white">Ansatz Circuit</h3>
+          <button onclick="loadCircuit()" class="px-3 py-1 text-xs bg-panel-light hover:bg-slate-500 text-slate-200 rounded border border-slate-600">Refresh</button>
+        </div>
+        <pre id="circuitDisplay" class="circuit bg-research-darker p-4 rounded-lg text-quantum-cyan border border-slate-700/50 min-h-[180px]">Click "Refresh" to load circuit diagram.</pre>
+      </div>
+    </section>
+
+    <!-- Exact Energy & Export -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4 fade-in">
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-5">
+        <h3 class="text-sm font-bold text-white mb-2">Exact Ground State</h3>
+        <button onclick="loadExactEnergy()" class="px-4 py-2 bg-quantum-blue hover:bg-blue-600 text-white rounded-lg font-semibold text-sm transition-all w-full mb-2">Compute</button>
+        <p id="exactEnergyVal" class="text-xl font-bold text-quantum-cyan text-center">--</p>
+      </div>
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-5">
+        <h3 class="text-sm font-bold text-white mb-2">Export Data</h3>
+        <button onclick="exportCSV()" class="px-4 py-2 bg-panel-light hover:bg-slate-500 text-slate-200 rounded-lg font-semibold text-sm border border-slate-600 w-full mb-2">Download Live Run CSV</button>
+        <button onclick="exportBenchmarkCSV()" class="px-4 py-2 bg-panel-light hover:bg-slate-500 text-slate-200 rounded-lg font-semibold text-sm border border-slate-600 w-full">Download Benchmark CSV</button>
+      </div>
+      <div class="bg-panel rounded-xl border border-slate-700/50 p-5">
+        <h3 class="text-sm font-bold text-white mb-2">Event Log</h3>
+        <div id="logPanel" class="bg-research-darker rounded-lg p-3 text-xs text-slate-400 h-24 overflow-y-auto border border-slate-700/50">
+          <p>Waiting for events...</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-slate-700/50 mt-8 py-4 text-center text-xs text-slate-600">
+    ML-Assisted Optimization of Variational Quantum Circuits &mdash; Research Dashboard
+  </footer>
+
+  <script>
+    // ---- Config helpers ----
+    const cfg = () => ({
+      n_qubits: +document.getElementById('cfgQubits').value,
+      h_field: +document.getElementById('cfgH').value,
+      n_steps: +document.getElementById('cfgSteps').value,
+    });
+
+    // ---- SSE Connection ----
+    const es = new EventSource('/api/stream');
+    es.addEventListener('connected', () => addLog('SSE connected'));
+
+    es.addEventListener('phase_a', e => {
+      const d = JSON.parse(e.data);
+      document.getElementById('barA').style.width = (d.done/d.total*100)+'%';
+      document.getElementById('txtA').textContent = `${d.done}/${d.total} trajectories`;
+    });
+    es.addEventListener('phase_a_done', () => { addLog('Phase A complete'); setBtns(false); });
+
+    es.addEventListener('phase_b', e => {
+      const d = JSON.parse(e.data);
+      document.getElementById('barB').style.width = (d.epoch/d.total*100)+'%';
+      document.getElementById('txtB').textContent = `Epoch ${d.epoch}/${d.total} — loss: ${d.loss.toFixed(6)}`;
+      addLossPoint(d.epoch, d.loss);
+    });
+    es.addEventListener('phase_b_done', () => { addLog('Phase B complete'); setBtns(false); });
+
+    es.addEventListener('phase_c', e => {
+      const d = JSON.parse(e.data);
+      document.getElementById('txtC').textContent = `${d.optimizer}: trial ${d.trial}/${d.total}`;
+    });
+    es.addEventListener('phase_c_done', e => {
+      const d = JSON.parse(e.data);
+      addLog('Phase C complete');
+      setBtns(false);
+      renderBenchmark(d.results);
+    });
+
+    es.addEventListener('live_step', e => {
+      const d = JSON.parse(e.data);
+      addConvergencePoint(d.step, d.energy);
+    });
+    es.addEventListener('live_done', e => {
+      const d = JSON.parse(e.data);
+      addLog('Live run done. Final E = ' + d.final_energy.toFixed(4));
+      setBtns(false);
+    });
+
+    // ---- API calls ----
+    function setBtns(disabled) {
+      ['btnA','btnB','btnC'].forEach(id => document.getElementById(id).disabled = disabled);
+    }
+
+    async function startPhaseA() {
+      setBtns(true);
+      document.getElementById('barA').style.width = '0%';
+      await fetch('/api/phase_a', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ ...cfg(), n_trajectories: +document.getElementById('cfgTraj').value }),
+      });
+    }
+
+    async function startPhaseB() {
+      setBtns(true);
+      document.getElementById('barB').style.width = '0%';
+      lossChart.data.labels = [];
+      lossChart.data.datasets[0].data = [];
+      lossChart.update();
+      await fetch('/api/phase_b', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ epochs: +document.getElementById('cfgEpochs').value }),
+      });
+    }
+
+    async function startPhaseC() {
+      setBtns(true);
+      await fetch('/api/phase_c', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          ...cfg(),
+          h_field: +document.getElementById('cfgTestH').value,
+          n_trials: +document.getElementById('cfgTrials').value,
+        }),
+      });
+    }
+
+    async function startLiveRun(opt) {
+      setBtns(true);
+      resetConvergenceChart(opt);
+      const useML = opt === 'ML';
+      await fetch('/api/run_live', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ ...cfg(), optimizer: useML ? 'SPSA' : opt, use_ml: useML }),
+      });
+    }
+
+    async function loadExactEnergy() {
+      const c = cfg();
+      const r = await fetch(`/api/exact_energy?n_qubits=${c.n_qubits}&h_field=${c.h_field}`);
+      const d = await r.json();
+      document.getElementById('exactEnergyVal').textContent = d.exact_energy.toFixed(6);
+    }
+
+    async function loadCircuit() {
+      const c = cfg();
+      const r = await fetch(`/api/circuit?n_qubits=${c.n_qubits}`);
+      const d = await r.json();
+      document.getElementById('circuitDisplay').textContent = d.circuit;
+    }
+
+    function exportCSV() { window.open('/api/export_csv'); }
+    function exportBenchmarkCSV() { window.open('/api/export_benchmark_csv'); }
+
+    // ---- Logging ----
+    function addLog(msg) {
+      const el = document.getElementById('logPanel');
+      const p = document.createElement('p');
+      p.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      el.appendChild(p);
+      el.scrollTop = el.scrollHeight;
+    }
+
+    // ---- Charts ----
+    const COLORS = { 'ML-LSTM': '#0070f3', 'SPSA': '#f59e0b', 'ADAM': '#10b981', 'COBYLA': '#ef4444' };
+
+    // Convergence chart
+    const convCtx = document.getElementById('chartConvergence').getContext('2d');
+    const convChart = new Chart(convCtx, {
+      type: 'line',
+      data: { labels: [], datasets: [{ label: '', data: [], borderColor: '#0070f3', borderWidth: 2, pointRadius: 0, tension: 0.3 }] },
+      options: {
+        responsive: true,
+        animation: false,
+        scales: {
+          x: { title: { display: true, text: 'Iteration', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
+          y: { title: { display: true, text: 'Energy', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
+        },
+        plugins: { legend: { labels: { color: '#e2e8f0' } } },
+      },
+    });
+
+    function resetConvergenceChart(label) {
+      convChart.data.labels = [];
+      convChart.data.datasets[0].data = [];
+      convChart.data.datasets[0].label = label;
+      convChart.data.datasets[0].borderColor = COLORS[label] || '#0070f3';
+      convChart.update();
+    }
+
+    function addConvergencePoint(step, energy) {
+      convChart.data.labels.push(step);
+      convChart.data.datasets[0].data.push(energy);
+      convChart.update();
+    }
+
+    // Training loss chart
+    const lossCtx = document.getElementById('chartLoss').getContext('2d');
+    const lossChart = new Chart(lossCtx, {
+      type: 'line',
+      data: { labels: [], datasets: [{ label: 'MSE Loss', data: [], borderColor: '#00d4ff', borderWidth: 2, pointRadius: 0, tension: 0.3 }] },
+      options: {
+        responsive: true,
+        animation: false,
+        scales: {
+          x: { title: { display: true, text: 'Epoch', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
+          y: { title: { display: true, text: 'Loss', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
+        },
+        plugins: { legend: { labels: { color: '#e2e8f0' } } },
+      },
+    });
+
+    function addLossPoint(epoch, loss) {
+      lossChart.data.labels.push(epoch);
+      lossChart.data.datasets[0].data.push(loss);
+      lossChart.update();
+    }
+
+    // Benchmark chart
+    const benchCtx = document.getElementById('chartBenchmark').getContext('2d');
+    const benchChart = new Chart(benchCtx, {
+      type: 'line',
+      data: { labels: [], datasets: [] },
+      options: {
+        responsive: true,
+        animation: false,
+        scales: {
+          x: { title: { display: true, text: 'Iteration', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
+          y: { title: { display: true, text: 'Energy', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
+        },
+        plugins: { legend: { labels: { color: '#e2e8f0' } } },
+      },
+    });
+
+    function renderBenchmark(results) {
+      if (!results) return;
+      const datasets = [];
+      let maxLen = 0;
+      for (const [name, data] of Object.entries(results)) {
+        if (data.mean_curve.length > maxLen) maxLen = data.mean_curve.length;
+        datasets.push({
+          label: name,
+          data: data.mean_curve,
+          borderColor: COLORS[name] || '#a78bfa',
+          borderWidth: 2, pointRadius: 0, tension: 0.3,
+        });
+      }
+      benchChart.data.labels = Array.from({ length: maxLen }, (_, i) => i);
+      benchChart.data.datasets = datasets;
+      benchChart.update();
+
+      // Table
+      let html = '<table class="w-full text-xs"><thead><tr class="text-slate-400 border-b border-slate-700">';
+      html += '<th class="py-1 text-left">Optimizer</th><th>Mean E</th><th>Std</th><th>Accuracy</th></tr></thead><tbody>';
+      for (const [name, data] of Object.entries(results)) {
+        html += `<tr class="border-b border-slate-700/50"><td class="py-1 font-semibold" style="color:${COLORS[name]||'#fff'}">${name}</td>`;
+        html += `<td class="text-center">${data.final_mean.toFixed(4)}</td>`;
+        html += `<td class="text-center">${data.final_std.toFixed(4)}</td>`;
+        html += `<td class="text-center">${(data.accuracy*100).toFixed(1)}%</td></tr>`;
+      }
+      html += '</tbody></table>';
+      html += `<p class="text-xs text-slate-500 mt-2">Exact E = ${Object.values(results)[0].exact_energy.toFixed(6)}</p>`;
+      document.getElementById('benchmarkTable').innerHTML = html;
+    }
+
+    // ---- Init ----
+    fetch('/api/status').then(r=>r.json()).then(d => {
+      document.getElementById('deviceBadge').textContent = d.device;
+      if (d.model_loaded) addLog('Pre-trained model loaded.');
+    });
+  </script>
+</body>
+</html>
